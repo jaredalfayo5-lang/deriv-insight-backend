@@ -26,7 +26,47 @@ function logit(p) {
 function fitTransitionModel(digits, samplesEnd, contractType, barrier) {
   const counts = Array.from({ length: 10 }, () => [1, 1]);
   for (let i = 1; i < samplesEnd; i++) counts[digits[i - 1]][target(digits[i], contractType, barrier)]++;
-  return { probability(previousDigit) { const row = counts[previousDigit]; return row[1] / (row[0] + row[1]); } };
+  return { probability(history, index) { const row = counts[history[index]]; return row[1] / (row[0] + row[1]); } };
+}
+function fitContext2Model(digits, samplesEnd, contractType, barrier) {
+  const counts = Array.from({ length: 100 }, () => [0, 0]);
+  const global = [1, 1];
+  for (let i = 2; i < samplesEnd; i++) {
+    const y = target(digits[i], contractType, barrier), context = digits[i - 2] * 10 + digits[i - 1];
+    counts[context][y]++; global[y]++;
+  }
+  const prior = global[1] / (global[0] + global[1]), alpha = 24;
+  return { probability(history, index) {
+    if (index < 1) return prior;
+    const row = counts[history[index - 1] * 10 + history[index]], total = row[0] + row[1];
+    return (row[1] + alpha * prior) / (total + alpha);
+  } };
+}
+function fitRecencyModel(digits, samplesEnd, contractType, barrier) {
+  const counts = Array.from({ length: 10 }, () => [0, 0]);
+  const global = [0, 0], halfLife = 250, decay = Math.exp(Math.log(0.5) / halfLife);
+  for (let i = 1; i < samplesEnd; i++) {
+    const weight = Math.pow(decay, samplesEnd - 1 - i), y = target(digits[i], contractType, barrier);
+    counts[digits[i - 1]][y] += weight; global[y] += weight;
+  }
+  const prior = global[1] / Math.max(1e-9, global[0] + global[1]), alpha = 3;
+  return { probability(history, index) {
+    const row = counts[history[index]], total = row[0] + row[1];
+    return (row[1] + alpha * prior) / (total + alpha);
+  } };
+}
+function fitModel(digits, samplesEnd, contractType, barrier, modelFamily) {
+  if (modelFamily === "context2") return fitContext2Model(digits, samplesEnd, contractType, barrier);
+  if (modelFamily === "recency1") return fitRecencyModel(digits, samplesEnd, contractType, barrier);
+  if (modelFamily === "ensemble") {
+    const markov = fitTransitionModel(digits, samplesEnd, contractType, barrier);
+    const context = fitContext2Model(digits, samplesEnd, contractType, barrier);
+    const recency = fitRecencyModel(digits, samplesEnd, contractType, barrier);
+    return { probability(history, index) {
+      return 0.4 * markov.probability(history, index) + 0.3 * context.probability(history, index) + 0.3 * recency.probability(history, index);
+    } };
+  }
+  return fitTransitionModel(digits, samplesEnd, contractType, barrier);
 }
 function fitPlatt(logits, labels, iterations = 80) {
   let a = 1, b = 0;
@@ -62,7 +102,7 @@ function scoreRows(rows) {
   const brierSkill = baselineBrier > 0 ? 1 - (brier / rows.length) / baselineBrier : 0;
   return { n: rows.length, accuracy: correct / rows.length, brier: brier / rows.length, baseline_brier: baselineBrier, brier_skill: brierSkill, log_loss: logLoss / rows.length, ece, confident_n: confident, confident_accuracy: confident ? confidentCorrect / confident : 0 };
 }
-export function evaluateMarket(ticks, contractType, barrier = null) {
+export function evaluateMarket(ticks, contractType, barrier = null, modelFamily = "markov1") {
   if (!Array.isArray(ticks) || ticks.length < 1520) return { approved: false, reason: "insufficient_history", required: 1520, available: ticks?.length || 0, prediction: null, confidence: null };
   if (!["EVEN_ODD", "OVER_UNDER"].includes(contractType)) return { approved: false, reason: "unsupported_contract", prediction: null, confidence: null };
   if (contractType === "OVER_UNDER" && (!Number.isInteger(barrier) || barrier < 0 || barrier > 8)) return { approved: false, reason: "invalid_barrier", prediction: null, confidence: null };
@@ -71,24 +111,25 @@ export function evaluateMarket(ticks, contractType, barrier = null) {
   const samplesCount = digits.length - DEFAULT_WINDOW;
   const trainEnd = Math.floor(samplesCount * 0.6), calibrationEnd = Math.floor(samplesCount * 0.8);
   const trainEndTick = DEFAULT_WINDOW + trainEnd;
-  const model = fitTransitionModel(digits, trainEndTick, contractType, barrier);
+  const model = fitModel(digits, trainEndTick, contractType, barrier, modelFamily);
   const calibrationRows = [];
-  for (let i = trainEndTick; i < DEFAULT_WINDOW + calibrationEnd; i++) calibrationRows.push({ x: logit(model.probability(digits[i - 1])), y: target(digits[i], contractType, barrier) });
+  for (let i = trainEndTick; i < DEFAULT_WINDOW + calibrationEnd; i++) calibrationRows.push({ x: logit(model.probability(digits, i - 1)), y: target(digits[i], contractType, barrier) });
   const calibration = fitPlatt(calibrationRows.map(r => r.x), calibrationRows.map(r => r.y));
   const holdoutRows = [];
   for (let i = DEFAULT_WINDOW + calibrationEnd; i < digits.length; i++) {
-    const p = sigmoid(calibration.a * logit(model.probability(digits[i - 1])) + calibration.b);
+    const p = sigmoid(calibration.a * logit(model.probability(digits, i - 1)) + calibration.b);
     holdoutRows.push({ p, y: target(digits[i], contractType, barrier) });
   }
   if (calibrationRows.length < MIN_CALIBRATION || holdoutRows.length < MIN_HOLDOUT || trainEnd < MIN_TRAIN) return { approved: false, reason: "insufficient_splits", prediction: null, confidence: null };
   const holdout = scoreRows(holdoutRows);
-  const p = sigmoid(calibration.a * logit(model.probability(digits.at(-1))) + calibration.b);
+  const p = sigmoid(calibration.a * logit(model.probability(digits, digits.length - 1)) + calibration.b);
   const confidence = Math.max(p, 1 - p);
   const approved = holdout.confident_n >= MIN_CONFIDENT_HOLDOUT && holdout.confident_accuracy >= 0.8 && holdout.ece <= MAX_ECE && holdout.brier_skill >= MIN_BRIER_SKILL && confidence >= MIN_CONFIDENCE;
-  return { approved, reason: approved ? "validated" : "holdout_gate_failed", contract_type: contractType, barrier, model_version: "markov-digit-transition-wf-3", prediction: approved ? (contractType === "EVEN_ODD" ? (p >= 0.5 ? "EVEN" : "ODD") : (p >= 0.5 ? "OVER" : "UNDER")) : null, confidence: approved ? confidence : null, holdout, calibration, counts: { train: trainEnd, calibration: calibrationRows.length, holdout: holdoutRows.length }, thresholds: { min_confident_holdout: MIN_CONFIDENT_HOLDOUT, min_confident_accuracy: 0.8, max_ece: MAX_ECE, min_brier_skill: MIN_BRIER_SKILL, min_current_confidence: MIN_CONFIDENCE } };
+  return { approved, reason: approved ? "validated" : "holdout_gate_failed", contract_type: contractType, barrier, model_family: modelFamily, model_version: "hybrid-digit-ensemble-wf-4", candidate_confidence: confidence, prediction: approved ? (contractType === "EVEN_ODD" ? (p >= 0.5 ? "EVEN" : "ODD") : (p >= 0.5 ? "OVER" : "UNDER")) : null, confidence: approved ? confidence : null, holdout, calibration, counts: { train: trainEnd, calibration: calibrationRows.length, holdout: holdoutRows.length }, thresholds: { min_confident_holdout: MIN_CONFIDENT_HOLDOUT, min_confident_accuracy: 0.8, max_ece: MAX_ECE, min_brier_skill: MIN_BRIER_SKILL, min_current_confidence: MIN_CONFIDENCE } };
 }
 export function evaluateAll(ticks) {
-  return [evaluateMarket(ticks, "EVEN_ODD"), ...Array.from({ length: 9 }, (_, barrier) => evaluateMarket(ticks, "OVER_UNDER", barrier))];
+  const families = ["markov1", "context2", "recency1", "ensemble"];
+  return families.flatMap(family => [evaluateMarket(ticks, "EVEN_ODD", null, family), ...Array.from({ length: 9 }, (_, barrier) => evaluateMarket(ticks, "OVER_UNDER", barrier, family))]);
 }
 
 export function evaluateBest(ticks) {
@@ -100,9 +141,9 @@ export function evaluateBest(ticks) {
     const topRejections = selectionResults.filter(x => x.holdout).sort((a,b) => b.holdout.brier_skill - a.holdout.brier_skill).slice(0,3).map(x => ({ contract_type:x.contract_type, barrier:x.barrier, confidence:x.confidence, holdout:{n:x.holdout.n,accuracy:x.holdout.accuracy,confident_n:x.holdout.confident_n,confident_accuracy:x.holdout.confident_accuracy,brier_skill:x.holdout.brier_skill,ece:x.holdout.ece}, thresholds:x.thresholds }));
     return { approved: false, reason: "no_selection_candidate", prediction: null, confidence: null, selection_candidates: 0, top_rejections: topRejections };
   }
-  eligible.sort((a,b) => b.holdout.brier_skill - a.holdout.brier_skill || b.confidence - a.confidence);
+  eligible.sort((a,b) => b.holdout.brier_skill - a.holdout.brier_skill || b.candidate_confidence - a.candidate_confidence);
   const selected = eligible[0];
-  const confirmation = evaluateMarket(ticks, selected.contract_type, selected.barrier);
+  const confirmation = evaluateMarket(ticks, selected.contract_type, selected.barrier, selected.model_family);
   if (!confirmation.approved) return { ...confirmation, approved: false, reason: "final_confirmation_failed", prediction: null, confidence: null, selection_metrics: selected.holdout, selection_candidates: eligible.length };
   return { ...confirmation, reason: "validated_final_holdout", selection_metrics: selected.holdout, selection_candidates: eligible.length };
 }
