@@ -59,8 +59,9 @@ export function evaluateMarket(ticks,contractType,barrier=null){
   if(train.length<MIN_TRAIN||cal.length<MIN_CALIBRATION||hold.length<MIN_HOLDOUT)return {approved:false,reason:"insufficient_splits"};
   const model=fitLogistic(train),calibration=fitPlatt(cal.map(s=>dot(model,s.x)),cal.map(s=>s.y));
   const held=hold.map(s=>({y:s.y,p:sigmoid(calibration.a*dot(model,s.x)+calibration.b)})),holdout=scoreRows(held);
-  const approved=holdout.confident_n>=MIN_CONFIDENT_HOLDOUT&&holdout.confident_accuracy>=.8&&holdout.ece<=MAX_ECE&&holdout.brier_skill>=.05;
   const p=sigmoid(calibration.a*dot(model,featuresAt(ticks,ticks.length))+calibration.b);
-  return {approved,reason:approved?"validated":"holdout_gate_failed",contract_type:contractType,barrier,model_version:"digit-logit-wf-1",prediction:contractType==="EVEN_ODD"?(p>=.5?"EVEN":"ODD"):(p>=.5?"OVER":"UNDER"),confidence:Math.max(p,1-p),holdout:holdout,calibration,counts:{train:train.length,calibration:cal.length,holdout:hold.length},thresholds:{min_confident_holdout:MIN_CONFIDENT_HOLDOUT,min_confident_accuracy:.8,max_ece:MAX_ECE}};
+  const confidence=Math.max(p,1-p);
+  const approved=holdout.confident_n>=MIN_CONFIDENT_HOLDOUT&&holdout.confident_accuracy>=.8&&holdout.ece<=MAX_ECE&&holdout.brier_skill>=.05&&confidence>=.8;
+  return {approved,reason:approved?"validated":"holdout_gate_failed",contract_type:contractType,barrier,model_version:"digit-logit-wf-1",prediction:approved?(contractType==="EVEN_ODD"?(p>=.5?"EVEN":"ODD"):(p>=.5?"OVER":"UNDER")):null,confidence:approved?confidence:null,holdout:holdout,calibration,counts:{train:train.length,calibration:cal.length,holdout:hold.length},thresholds:{min_confident_holdout:MIN_CONFIDENT_HOLDOUT,min_confident_accuracy:.8,max_ece:MAX_ECE,min_brier_skill:.05,min_current_confidence:.8}};
 }
 export function evaluateAll(ticks){return [evaluateMarket(ticks,"EVEN_ODD"),...Array.from({length:9},(_,barrier)=>evaluateMarket(ticks,"OVER_UNDER",barrier))];}
