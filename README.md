@@ -42,7 +42,7 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 ## Scope and safety
 - Approved symbols: `1HZ10V`, `1HZ15V`, `1HZ25V`, `1HZ30V`, `1HZ50V`, `1HZ75V`, `1HZ90V`, `1HZ100V`, `R_10`, `R_25`, `R_50`, `R_75`, `R_100`.
 - Initial contracts: EVEN_ODD and OVER_UNDER.
-- Publish validation rejects unsupported markets/contracts, confidence below 0.80, malformed timestamps, and signal lifetimes longer than 15 seconds.
+- Publish validation recomputes the candidate model from recent server-side ticks and rejects stale data, failed holdout gates, prediction mismatches, confidence mismatches, unsupported markets/contracts, malformed timestamps, and signal lifetimes longer than 15 seconds.
 - The confidence threshold is not a guarantee of future win rate.
 - No Telegram delivery and no server-side trade execution.
 - MrTradeAssassin integration remains separate and requires explicit approval.
