@@ -35,7 +35,8 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 - `engine.js` contains a lightweight Markov digit-transition classifier with chronological train/calibration/holdout splits, Platt calibration, confidence-subset accuracy, expected calibration error, and Brier skill versus a base-rate predictor.
 - The model requires at least 1,520 valid ticks per market, at least 150 confident holdout predictions, at least 80% confident holdout accuracy, ECE no greater than 0.05, Brier skill of at least 0.05, and current forecast confidence of at least 0.80.
 - If any gate fails, the model returns no prediction and no confidence value.
-- `engine.test.mjs` checks insufficient history, random data, invalid barriers, and a synthetic persistent sequence. The test cases are intentionally required to remain unapproved unless the full gates are passed.
+- `engine.test.mjs` checks insufficient history, random data, invalid barriers, and a synthetic persistent sequence. Random data must be rejected; a strong predictable fixture must pass the model gates.
+- Run the regression checks with `node engine.test.mjs`.
 - This candidate model is **not yet wired into the production Worker publisher**. No automated signals are being generated. The engine status endpoint reports data readiness only.
 
 ## Scope and safety
