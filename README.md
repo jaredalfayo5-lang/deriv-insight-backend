@@ -23,3 +23,13 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` have been provisioned
 
 ## Current implementation boundary
 This release provides the persisted signal API and validation boundary. Live Deriv WebSocket ingestion, feature extraction, calibrated prediction models, automated outcome reconciliation, and Telegram delivery are NOT implemented or enabled yet. Health reports market_feed=not_connected and prediction_engine=not_started. Do not connect bots or treat this service as a live signal producer until those subsystems are implemented and tested.
+
+
+## Live feed infrastructure status (2026-12-21)
+
+- Cloudflare Worker includes a SQLite-backed `MarketFeed` Durable Object and a D1 tick writer.
+- The feed uses Deriv's public Options WebSocket endpoint and subscribes to the 13 approved volatility symbols.
+- A one-minute Cron Trigger invokes the feed watchdog; the health endpoint also attempts to start the feed.
+- Existing `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` secret bindings are retained on Worker uploads and are not stored in this repository.
+- **Operational verification is pending:** D1 currently contains zero market tick rows. Do not treat the feed as live until fresh ticks appear for the subscribed markets.
+- The prediction engine is not active. Signals must not be fabricated or approved until out-of-sample model validation supports the confidence gate.
