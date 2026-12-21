@@ -38,7 +38,7 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 - If any gate fails, the model returns no prediction and no confidence value.
 - `engine.test.mjs` checks insufficient history, random data, invalid barriers, and a synthetic persistent sequence. Random data and a synthetic regime shift must be rejected; a stable predictable fixture must pass the model gates.
 - Run the regression checks with `node engine.test.mjs`.
-- The Worker evaluates ten candidate contracts for a market on each new tick once 1,900 valid ticks are available. It selects candidates on the first 80% of the chronological sample and confirms the selected contract on a separate final 20% holdout. It selects the strongest approved candidate and automatically publishes at most one unexpired signal per market. Each signal expires after 15 seconds. Raw Deriv ticks are automatically pruned after 24 hours; the service retains its own signal and outcome records.
+- The Worker evaluates ten candidate contracts for a market on each new tick once 5,000 valid ticks are available. It selects candidates on the first 80% of the chronological sample and confirms the selected contract on a separate final 20% holdout. It selects the strongest approved candidate and automatically publishes at most one unexpired signal per market. Each signal expires after 15 seconds. Raw Deriv ticks are automatically pruned after 24 hours; the service retains its own signal and outcome records.
 - Automatic publication is gated by the same out-of-sample metrics and live confidence threshold; when no candidate passes, no signal is created. The read-only evaluate endpoint never publishes.
 - The automatic publisher is enabled, but a live signal is counted as generated only when a row appears in the `signals` table and its runtime event is logged.
 
@@ -48,4 +48,4 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 - Publish validation recomputes the candidate model from recent server-side ticks and rejects stale data, failed holdout gates, prediction mismatches, confidence mismatches, unsupported markets/contracts, malformed timestamps, and signal lifetimes longer than 15 seconds.
 - The confidence threshold is not a guarantee of future win rate.
 - No server-side trade execution.
-- MrTradeAssassin integration remains separate and requires explicit approval.
+- MrTradeAssassin consumes approved EVEN_ODD and OVER_UNDER signals through a same-origin Vercel API proxy. The proxy reads `SIGNAL_SERVER_READER_KEY` only on the server; the browser never receives the bearer credential. Set that variable in the MrTradeAssassin Vercel project for production, preview and development.
