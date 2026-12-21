@@ -1,4 +1,29 @@
-CREATE TABLE IF NOT EXISTS signals (signal_id TEXT PRIMARY KEY, market TEXT NOT NULL CHECK(market IN ('1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V','R_10','R_25','R_50','R_75','R_100')), contract_type TEXT NOT NULL CHECK(contract_type IN ('EVEN_ODD','OVER_UNDER')), prediction TEXT NOT NULL CHECK(prediction IN ('EVEN','ODD','OVER','UNDER')), barrier REAL, confidence REAL NOT NULL CHECK(confidence BETWEEN 0 AND 1), created_at TEXT NOT NULL, expires_at TEXT NOT NULL, model_version TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('APPROVED','EXPIRED','REJECTED')), outcome TEXT, outcome_recorded_at TEXT);
+CREATE TABLE IF NOT EXISTS signals (
+  signal_id TEXT PRIMARY KEY,
+  market TEXT NOT NULL CHECK(market IN ('1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V','R_10','R_25','R_50','R_75','R_100')),
+  contract_type TEXT NOT NULL CHECK(contract_type IN ('EVEN_ODD','OVER_UNDER','MATCHES_DIFFERS','RISE_FALL')),
+  prediction TEXT NOT NULL CHECK(
+    (contract_type='EVEN_ODD' AND prediction IN ('EVEN','ODD')) OR
+    (contract_type='OVER_UNDER' AND prediction IN ('OVER','UNDER')) OR
+    (contract_type='MATCHES_DIFFERS' AND prediction IN ('MATCHES','DIFFERS')) OR
+    (contract_type='RISE_FALL' AND prediction IN ('RISE','FALL'))
+  ),
+  barrier REAL,
+  entry_quote REAL,
+  confidence REAL NOT NULL CHECK(confidence BETWEEN 0 AND 1),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('APPROVED','EXPIRED','REJECTED')),
+  outcome TEXT,
+  outcome_recorded_at TEXT,
+  CHECK(
+    (contract_type='OVER_UNDER' AND barrier BETWEEN 0 AND 8) OR
+    (contract_type='MATCHES_DIFFERS' AND barrier BETWEEN 0 AND 9) OR
+    (contract_type IN ('EVEN_ODD','RISE_FALL') AND barrier IS NULL)
+  ),
+  CHECK(contract_type!='RISE_FALL' OR entry_quote IS NOT NULL)
+);
 CREATE INDEX IF NOT EXISTS idx_signals_created ON signals(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_signals_market_created ON signals(market,created_at DESC);
 CREATE TABLE IF NOT EXISTS market_ticks (id INTEGER PRIMARY KEY AUTOINCREMENT, market TEXT NOT NULL, quote REAL NOT NULL, epoch INTEGER NOT NULL, received_at TEXT NOT NULL,pip_size INTEGER NOT NULL DEFAULT 0);
