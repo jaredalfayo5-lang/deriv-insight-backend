@@ -138,7 +138,7 @@ export function evaluateBest(ticks) {
   const selectionResults = evaluateAll(selectionTicks);
   const eligible = selectionResults.filter(x => x.approved);
   if (!eligible.length) {
-    const topRejections = selectionResults.filter(x => x.holdout).sort((a,b) => b.holdout.brier_skill - a.holdout.brier_skill).slice(0,3).map(x => ({ contract_type:x.contract_type, barrier:x.barrier, confidence:x.confidence, holdout:{n:x.holdout.n,accuracy:x.holdout.accuracy,confident_n:x.holdout.confident_n,confident_accuracy:x.holdout.confident_accuracy,brier_skill:x.holdout.brier_skill,ece:x.holdout.ece}, thresholds:x.thresholds }));
+    const topRejections = selectionResults.filter(x => x.holdout).sort((a,b) => b.holdout.brier_skill - a.holdout.brier_skill).slice(0,3).map(x => ({ model_family:x.model_family, contract_type:x.contract_type, barrier:x.barrier, confidence:x.candidate_confidence, holdout:{n:x.holdout.n,accuracy:x.holdout.accuracy,confident_n:x.holdout.confident_n,confident_accuracy:x.holdout.confident_accuracy,brier_skill:x.holdout.brier_skill,ece:x.holdout.ece}, thresholds:x.thresholds }));
     return { approved: false, reason: "no_selection_candidate", prediction: null, confidence: null, selection_candidates: 0, top_rejections: topRejections };
   }
   eligible.sort((a,b) => b.holdout.brier_skill - a.holdout.brier_skill || b.candidate_confidence - a.candidate_confidence);
