@@ -11,6 +11,7 @@ Independent Cloudflare Worker + D1 service for canonical signals. It is not yet 
 ## API
 - `GET /v1/health` (public diagnostics)
 - `GET /v1/engine/status` (Bearer `SIGNAL_READER_KEY`; per-market precision-ready tick coverage)
+- `GET /v1/engine/evaluate?market=...&contract_type=EVEN_ODD` (Bearer `SIGNAL_READER_KEY`; validation-only candidate evaluation, does not publish)
 - `GET /v1/markets/summary` (Bearer `SIGNAL_READER_KEY`; precision-valid data only)
 - `GET /v1/signals/latest` (Bearer `SIGNAL_READER_KEY`)
 - `GET /v1/signals/history` (Bearer `SIGNAL_READER_KEY`)
@@ -29,8 +30,8 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 - Historical rows written by the old feed have `pip_size=0`; they are excluded from precision-ready market summaries and model training.
 
 ## Prediction model development
-- `engine.js` contains an isolated logistic candidate with chronological train/calibration/holdout splits, Platt calibration, confidence-subset accuracy, expected calibration error, and Brier skill versus a base-rate predictor.
-- The model requires at least 1,120 valid ticks per market, at least 150 confident holdout predictions, at least 80% confident holdout accuracy, ECE no greater than 0.05, Brier skill of at least 0.05, and current forecast confidence of at least 0.80.
+- `engine.js` contains a lightweight Markov digit-transition classifier with chronological train/calibration/holdout splits, Platt calibration, confidence-subset accuracy, expected calibration error, and Brier skill versus a base-rate predictor.
+- The model requires at least 1,520 valid ticks per market, at least 150 confident holdout predictions, at least 80% confident holdout accuracy, ECE no greater than 0.05, Brier skill of at least 0.05, and current forecast confidence of at least 0.80.
 - If any gate fails, the model returns no prediction and no confidence value.
 - `engine.test.mjs` checks insufficient history, random data, invalid barriers, and a synthetic persistent sequence. The test cases are intentionally required to remain unapproved unless the full gates are passed.
 - This candidate model is **not yet wired into the production Worker publisher**. No automated signals are being generated. The engine status endpoint reports data readiness only.
