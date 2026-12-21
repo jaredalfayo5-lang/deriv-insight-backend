@@ -29,7 +29,7 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 - The feed requests up to 1,600 historical ticks per symbol on first connection, then subscribes to live updates.
 - A unique index on `(market, epoch)` deduplicates historical/live overlap and duplicate WebSocket deliveries.
 - A one-minute Cron Trigger is the reconnect watchdog; a 30-second Durable Object alarm sends a keepalive ping.
-- The corrected `MarketFeedV5` namespace uses connection-identity guards to prevent stale WebSocket events from opening duplicate streams.
+- The corrected `MarketFeedV6` namespace uses connection-identity guards to prevent stale WebSocket events from opening duplicate streams.
 - Historical rows written by retired precision-blind versions have `pip_size=0`; they are excluded from precision-ready summaries and model training.
 
 ## Prediction model development
@@ -38,7 +38,9 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 - If any gate fails, the model returns no prediction and no confidence value.
 - `engine.test.mjs` checks insufficient history, random data, invalid barriers, and a synthetic persistent sequence. Random data must be rejected; a strong predictable fixture must pass the model gates.
 - Run the regression checks with `node engine.test.mjs`.
-- This candidate model is **not yet wired into the production Worker publisher**. No automated signals are being generated. The engine status endpoint reports data readiness only.
+- The Worker evaluates all ten candidate contracts for a market on each new tick once its 1,520-tick history is ready. It selects the strongest approved candidate and automatically publishes at most one unexpired signal per market. Each signal expires after 15 seconds.
+- Automatic publication is gated by the same out-of-sample metrics and live confidence threshold; when no candidate passes, no signal is created. The read-only evaluate endpoint never publishes.
+- The automatic publisher is enabled, but a live signal is counted as generated only when a row appears in the `signals` table and its runtime event is logged.
 
 ## Scope and safety
 - Approved symbols: `1HZ10V`, `1HZ15V`, `1HZ25V`, `1HZ30V`, `1HZ50V`, `1HZ75V`, `1HZ90V`, `1HZ100V`, `R_10`, `R_25`, `R_50`, `R_75`, `R_100`.
