@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { evaluateMarket, evaluateAll, evaluateBest } from "./engine.js";
 assert.equal(evaluateMarket([], "EVEN_ODD").reason, "insufficient_history");
-assert.equal(evaluateAll([]).length, 40);
+assert.equal(evaluateAll([]).length, 84);
 assert.equal(evaluateBest([]).reason, "insufficient_history");
 const randomTicks=[];let seed=123456789;
 for(let i=0;i<5000;i++){seed=(1664525*seed+1013904223)>>>0;const d=Math.floor(seed/65536)%10;randomTicks.push({quote:Number((100+d/100).toFixed(2)),pip_size:2});}
-assert.equal(evaluateAll(randomTicks).length, 40);
+assert.equal(evaluateAll(randomTicks).length, 84);
 const randomResult=evaluateBest(randomTicks);
 assert.equal(randomResult.approved,false);assert.equal(randomResult.prediction,null);assert.equal(randomResult.confidence,null);
 assert.equal(evaluateMarket(randomTicks,"OVER_UNDER",9).reason,"invalid_barrier");
+assert.equal(evaluateMarket(randomTicks,"MATCHES_DIFFERS",10).reason,"invalid_barrier");
+assert.ok(["holdout_gate_failed","insufficient_splits"].includes(evaluateMarket(randomTicks,"MATCHES_DIFFERS",4).reason));
+assert.ok(["holdout_gate_failed","insufficient_splits"].includes(evaluateMarket(randomTicks,"RISE_FALL").reason));
 const persistent=[];let state=987654321,parity=0;
 for(let i=0;i<5000;i++){state=(1664525*state+1013904223)>>>0;const r=Math.floor(state/65536)%100;if(i===0)parity=r%2;else if(r>=90)parity=1-parity;persistent.push({quote:100+parity/10,pip_size:1});}
 const persistentResult=evaluateBest(persistent);
