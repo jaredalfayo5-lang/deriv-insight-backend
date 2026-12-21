@@ -1,0 +1,8 @@
+{
+  "name": "mrtradeassassin-signal-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node engine.test.mjs"
+  }
+}
