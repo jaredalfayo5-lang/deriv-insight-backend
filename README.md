@@ -26,19 +26,19 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 - A SQLite-backed Durable Object connects to Deriv's public Options WebSocket endpoint.
 - It requests the official `active_symbols: "full"` catalogue first, obtains each symbol's official `pip_size`, then subscribes to all 13 approved markets.
 - Every stored tick includes market, quote, exchange epoch, receipt timestamp, and decimal precision.
-- The feed requests up to 1,600 historical ticks per symbol on first connection, then subscribes to live updates.
+- The feed requests up to 5,000 historical ticks per symbol on first connection, then subscribes to live updates.
 - A unique index on `(market, epoch)` deduplicates historical/live overlap and duplicate WebSocket deliveries.
 - A one-minute Cron Trigger is the reconnect watchdog; a 30-second Durable Object alarm sends a keepalive ping.
-- The corrected `MarketFeedV6` namespace uses connection-identity guards to prevent stale WebSocket events from opening duplicate streams.
+- The corrected `MarketFeedV7` namespace uses connection-identity guards to prevent stale WebSocket events from opening duplicate streams.
 - Historical rows written by retired precision-blind versions have `pip_size=0`; they are excluded from precision-ready summaries and model training.
 
 ## Prediction model development
 - `engine.js` contains a lightweight Markov digit-transition classifier with chronological train/calibration/holdout splits, Platt calibration, confidence-subset accuracy, expected calibration error, and Brier skill versus a base-rate predictor.
-- The model requires at least 1,520 valid ticks per market, at least 150 confident holdout predictions, at least 80% confident holdout accuracy, ECE no greater than 0.05, Brier skill of at least 0.05, and current forecast confidence of at least 0.80.
+- The model requires at least 1,900 valid ticks per market for automatic candidate selection and independent confirmation, at least 150 confident holdout predictions, at least 80% confident holdout accuracy, ECE no greater than 0.05, Brier skill of at least 0.05, and current forecast confidence of at least 0.80.
 - If any gate fails, the model returns no prediction and no confidence value.
 - `engine.test.mjs` checks insufficient history, random data, invalid barriers, and a synthetic persistent sequence. Random data must be rejected; a strong predictable fixture must pass the model gates.
 - Run the regression checks with `node engine.test.mjs`.
-- The Worker evaluates all ten candidate contracts for a market on each new tick once its 1,520-tick history is ready. It selects the strongest approved candidate and automatically publishes at most one unexpired signal per market. Each signal expires after 15 seconds.
+- The Worker evaluates ten candidate contracts for a market on each new tick once 1,900 valid ticks are available. It selects candidates on the first 80% of the chronological sample and confirms the selected contract on a separate final 20% holdout. It selects the strongest approved candidate and automatically publishes at most one unexpired signal per market. Each signal expires after 15 seconds. Raw Deriv ticks are automatically pruned after 24 hours; the service retains its own signal and outcome records.
 - Automatic publication is gated by the same out-of-sample metrics and live confidence threshold; when no candidate passes, no signal is created. The read-only evaluate endpoint never publishes.
 - The automatic publisher is enabled, but a live signal is counted as generated only when a row appears in the `signals` table and its runtime event is logged.
 
