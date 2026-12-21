@@ -3,4 +3,4 @@ CREATE INDEX IF NOT EXISTS idx_signals_created ON signals(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_signals_market_created ON signals(market,created_at DESC);
 CREATE TABLE IF NOT EXISTS market_ticks (id INTEGER PRIMARY KEY AUTOINCREMENT, market TEXT NOT NULL, quote REAL NOT NULL, epoch INTEGER NOT NULL, received_at TEXT NOT NULL,pip_size INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_ticks_market_epoch ON market_ticks(market,epoch DESC);
-CREATE TABLE IF NOT EXISTS engine_events (id INTEGER PRIMARY KEY AUTOINCREMENT,event_type TEXT NOT NULL,details TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS engine_events (id INTEGER PRIMARY KEY AUTOINCREMENT,event_type TEXT NOT NULL,details TEXT NOT NULL,created_at TEXT NOT NULL);CREATE UNIQUE INDEX IF NOT EXISTS idx_ticks_market_epoch_unique ON market_ticks(market,epoch);
