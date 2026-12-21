@@ -26,10 +26,10 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 - A SQLite-backed Durable Object connects to Deriv's public Options WebSocket endpoint.
 - It requests the official `active_symbols: "full"` catalogue first, obtains each symbol's official `pip_size`, then subscribes to all 13 approved markets.
 - Every stored tick includes market, quote, exchange epoch, receipt timestamp, and decimal precision.
-- The feed requests up to 5,000 historical ticks per symbol on first connection, then subscribes to live updates.
+- The feed requests up to 6,000 historical ticks per symbol in three 2,000-tick pages; the model uses the latest 5,000 on first connection, then subscribes to live updates.
 - A unique index on `(market, epoch)` deduplicates historical/live overlap and duplicate WebSocket deliveries.
 - A one-minute Cron Trigger is the reconnect watchdog; a 30-second Durable Object alarm sends a keepalive ping.
-- The corrected `MarketFeedV7` namespace uses connection-identity guards to prevent stale WebSocket events from opening duplicate streams.
+- The corrected `MarketFeedV8` namespace uses connection-identity guards to prevent stale WebSocket events from opening duplicate streams.
 - Historical rows written by retired precision-blind versions have `pip_size=0`; they are excluded from precision-ready summaries and model training.
 
 ## Prediction model development
