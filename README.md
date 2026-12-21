@@ -12,6 +12,7 @@ Independent Cloudflare Worker + D1 service for canonical signals. It is not yet 
 - `GET /v1/health` (public diagnostics)
 - `GET /v1/engine/status` (Bearer `SIGNAL_READER_KEY`; per-market precision-ready tick coverage)
 - `GET /v1/engine/evaluate?market=...&contract_type=EVEN_ODD` (Bearer `SIGNAL_READER_KEY`; validation-only candidate evaluation, does not publish)
+- `GET /v1/engine/metrics` (Bearer `SIGNAL_READER_KEY`; measured WIN/LOSS results with Wilson confidence intervals)
 - `GET /v1/markets/summary` (Bearer `SIGNAL_READER_KEY`; precision-valid data only)
 - `GET /v1/signals/latest` (Bearer `SIGNAL_READER_KEY`)
 - `GET /v1/signals/history` (Bearer `SIGNAL_READER_KEY`)
