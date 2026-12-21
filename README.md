@@ -33,8 +33,8 @@ Worker secrets `SIGNAL_READER_KEY` and `SIGNAL_INGEST_KEY` are provisioned in Cl
 - Historical rows written by retired precision-blind versions have `pip_size=0`; they are excluded from precision-ready summaries and model training.
 
 ## Prediction model development
-- `engine.js` contains the `markov-digit-transition-wf-2` lightweight Markov digit-transition classifier with chronological train/calibration/holdout splits, Platt calibration, confidence-subset accuracy, expected calibration error, and Brier skill versus a base-rate predictor.
-- The model requires at least 1,900 valid ticks per market for automatic candidate selection and independent confirmation, at least 150 confident holdout predictions, at least 80% confident holdout accuracy, ECE no greater than 0.05, Brier skill of at least 0.05, and current forecast confidence of at least 0.80.
+- `engine.js` contains the `markov-digit-transition-wf-3` lightweight Markov digit-transition classifier with chronological train/calibration/holdout splits, Platt calibration, confidence-subset accuracy, expected calibration error, and Brier skill versus a base-rate predictor.
+- The model requires at least 5,000 valid ticks per market for automatic candidate selection and independent confirmation, at least 150 confident holdout predictions, at least 80% confident holdout accuracy, ECE no greater than 0.05, Brier skill of at least 0.05, and current forecast confidence of at least 0.80.
 - If any gate fails, the model returns no prediction and no confidence value.
 - `engine.test.mjs` checks insufficient history, random data, invalid barriers, and a synthetic persistent sequence. Random data and a synthetic regime shift must be rejected; a stable predictable fixture must pass the model gates.
 - Run the regression checks with `node engine.test.mjs`.
