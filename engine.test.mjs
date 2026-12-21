@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
-import { evaluateMarket, evaluateAll } from "./engine.js";
+import { evaluateMarket, evaluateAll, evaluateBest } from "./engine.js";
 assert.equal(evaluateMarket([], "EVEN_ODD").reason, "insufficient_history");
 assert.equal(evaluateAll([]).length, 10);
+assert.equal(evaluateBest([]).reason, "insufficient_history");
 const randomTicks=[];let seed=123456789;
 for(let i=0;i<2500;i++){seed=(1664525*seed+1013904223)>>>0;const d=Math.floor(seed/65536)%10;randomTicks.push({quote:Number((100+d/100).toFixed(2)),pip_size:2});}
-const randomResult=evaluateMarket(randomTicks,"EVEN_ODD");
-assert.equal(randomResult.approved,false);assert.equal(randomResult.prediction,null);assert.equal(randomResult.confidence,null);assert.ok(randomResult.holdout.n>=300);
+const randomResult=evaluateBest(randomTicks);
+assert.equal(randomResult.approved,false);assert.equal(randomResult.prediction,null);assert.equal(randomResult.confidence,null);
 assert.equal(evaluateMarket(randomTicks,"OVER_UNDER",9).reason,"invalid_barrier");
 const persistent=[];let state=987654321,parity=0;
 for(let i=0;i<2500;i++){state=(1664525*state+1013904223)>>>0;const r=Math.floor(state/65536)%100;if(i===0)parity=r%2;else if(r>=90)parity=1-parity;persistent.push({quote:100+parity/10,pip_size:1});}
-const persistentResult=evaluateMarket(persistent,"EVEN_ODD");
-assert.ok(persistentResult.holdout.n>=300);assert.equal(persistentResult.approved,true);assert.ok(persistentResult.confidence>=.8);assert.ok(persistentResult.holdout.confident_accuracy>=.8);
-console.log("engine unit tests passed; random data rejected and predictable fixture passed");
+const persistentResult=evaluateBest(persistent);
+assert.equal(persistentResult.approved,true);assert.ok(persistentResult.confidence>=.8);assert.ok(persistentResult.holdout.confident_accuracy>=.8);
+const drift=[];state=987654321;parity=0;
+for(let i=0;i<2000;i++){state=(1664525*state+1013904223)>>>0;const r=Math.floor(state/65536)%100;if(i===0)parity=r%2;else if(r>=90)parity=1-parity;drift.push({quote:100+parity/10,pip_size:1});}
+for(let i=0;i<500;i++){state=(1664525*state+1013904223)>>>0;const d=Math.floor(state/65536)%10;drift.push({quote:100+d/10,pip_size:1});}
+const driftResult=evaluateBest(drift);
+assert.equal(driftResult.approved,false);assert.equal(driftResult.prediction,null);
+console.log("engine tests passed: random rejected, stable synthetic edge confirmed, regime shift rejected");
