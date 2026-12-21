@@ -4,7 +4,8 @@ assert.equal(evaluateMarket([], "EVEN_ODD").reason, "insufficient_history");
 assert.equal(evaluateAll([]).length, 84);
 assert.equal(evaluateBest([]).reason, "insufficient_history");
 const randomTicks=[];let seed=123456789;
-for(let i=0;i<5000;i++){seed=(1664525*seed+1013904223)>>>0;const d=Math.floor(seed/65536)%10;randomTicks.push({quote:Number((100+d/100).toFixed(2)),pip_size:2});}
+function nextRandomDigit(){seed=(seed+0x6D2B79F5)|0;let t=seed;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)%10;}
+for(let i=0;i<5000;i++){const d=nextRandomDigit();randomTicks.push({quote:Number((100+d/100).toFixed(2)),pip_size:2});}
 assert.equal(evaluateAll(randomTicks).length, 84);
 const randomResult=evaluateBest(randomTicks);
 assert.equal(randomResult.approved,false);assert.equal(randomResult.prediction,null);assert.equal(randomResult.confidence,null);
