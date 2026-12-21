@@ -85,14 +85,14 @@ export function evaluateMarket(ticks, contractType, barrier = null) {
   const p = sigmoid(calibration.a * logit(model.probability(digits.at(-1))) + calibration.b);
   const confidence = Math.max(p, 1 - p);
   const approved = holdout.confident_n >= MIN_CONFIDENT_HOLDOUT && holdout.confident_accuracy >= 0.8 && holdout.ece <= MAX_ECE && holdout.brier_skill >= MIN_BRIER_SKILL && confidence >= MIN_CONFIDENCE;
-  return { approved, reason: approved ? "validated" : "holdout_gate_failed", contract_type: contractType, barrier, model_version: "markov-digit-transition-wf-2", prediction: approved ? (contractType === "EVEN_ODD" ? (p >= 0.5 ? "EVEN" : "ODD") : (p >= 0.5 ? "OVER" : "UNDER")) : null, confidence: approved ? confidence : null, holdout, calibration, counts: { train: trainEnd, calibration: calibrationRows.length, holdout: holdoutRows.length }, thresholds: { min_confident_holdout: MIN_CONFIDENT_HOLDOUT, min_confident_accuracy: 0.8, max_ece: MAX_ECE, min_brier_skill: MIN_BRIER_SKILL, min_current_confidence: MIN_CONFIDENCE } };
+  return { approved, reason: approved ? "validated" : "holdout_gate_failed", contract_type: contractType, barrier, model_version: "markov-digit-transition-wf-3", prediction: approved ? (contractType === "EVEN_ODD" ? (p >= 0.5 ? "EVEN" : "ODD") : (p >= 0.5 ? "OVER" : "UNDER")) : null, confidence: approved ? confidence : null, holdout, calibration, counts: { train: trainEnd, calibration: calibrationRows.length, holdout: holdoutRows.length }, thresholds: { min_confident_holdout: MIN_CONFIDENT_HOLDOUT, min_confident_accuracy: 0.8, max_ece: MAX_ECE, min_brier_skill: MIN_BRIER_SKILL, min_current_confidence: MIN_CONFIDENCE } };
 }
 export function evaluateAll(ticks) {
   return [evaluateMarket(ticks, "EVEN_ODD"), ...Array.from({ length: 9 }, (_, barrier) => evaluateMarket(ticks, "OVER_UNDER", barrier))];
 }
 
 export function evaluateBest(ticks) {
-  if (!Array.isArray(ticks) || ticks.length < 1900) return { approved: false, reason: "insufficient_history", required: 1900, available: ticks?.length || 0, prediction: null, confidence: null };
+  if (!Array.isArray(ticks) || ticks.length < 5000) return { approved: false, reason: "insufficient_history", required: 5000, available: ticks?.length || 0, prediction: null, confidence: null };
   const selectionTicks = ticks.slice(0, Math.floor(ticks.length * 0.8));
   const eligible = evaluateAll(selectionTicks).filter(x => x.approved);
   if (!eligible.length) return { approved: false, reason: "no_selection_candidate", prediction: null, confidence: null, selection_candidates: 0 };
