@@ -13,7 +13,9 @@ function digitFromQuote(quote, pipSize) {
   return Number(digits.at(-1));
 }
 function target(digit, contractType, barrier) {
-  return contractType === "EVEN_ODD" ? (digit % 2 === 0 ? 1 : 0) : (digit > barrier ? 1 : 0);
+  if (contractType === "EVEN_ODD") return digit % 2 === 0 ? 1 : 0;
+  if (contractType === "MATCHES_DIFFERS") return digit === barrier ? 1 : 0;
+  return digit > barrier ? 1 : 0;
 }
 function sigmoid(z) {
   if (z >= 0) { const e = Math.exp(-z); return 1 / (1 + e); }
@@ -23,16 +25,17 @@ function logit(p) {
   const q = Math.max(1e-6, Math.min(1 - 1e-6, p));
   return Math.log(q / (1 - q));
 }
-function fitTransitionModel(digits, samplesEnd, contractType, barrier) {
+function fitTransitionModel(digits, labels, samplesEnd) {
   const counts = Array.from({ length: 10 }, () => [1, 1]);
-  for (let i = 1; i < samplesEnd; i++) counts[digits[i - 1]][target(digits[i], contractType, barrier)]++;
+  for (let i = 1; i < samplesEnd; i++) if (labels[i] !== null) counts[digits[i - 1]][labels[i]]++;
   return { probability(history, index) { const row = counts[history[index]]; return row[1] / (row[0] + row[1]); } };
 }
-function fitContext2Model(digits, samplesEnd, contractType, barrier) {
+function fitContext2Model(digits, labels, samplesEnd) {
   const counts = Array.from({ length: 100 }, () => [0, 0]);
   const global = [1, 1];
   for (let i = 2; i < samplesEnd; i++) {
-    const y = target(digits[i], contractType, barrier), context = digits[i - 2] * 10 + digits[i - 1];
+    if (labels[i] === null) continue;
+    const y = labels[i], context = digits[i - 2] * 10 + digits[i - 1];
     counts[context][y]++; global[y]++;
   }
   const prior = global[1] / (global[0] + global[1]), alpha = 24;
@@ -42,11 +45,12 @@ function fitContext2Model(digits, samplesEnd, contractType, barrier) {
     return (row[1] + alpha * prior) / (total + alpha);
   } };
 }
-function fitRecencyModel(digits, samplesEnd, contractType, barrier) {
+function fitRecencyModel(digits, labels, samplesEnd) {
   const counts = Array.from({ length: 10 }, () => [0, 0]);
   const global = [0, 0], halfLife = 250, decay = Math.exp(Math.log(0.5) / halfLife);
   for (let i = 1; i < samplesEnd; i++) {
-    const weight = Math.pow(decay, samplesEnd - 1 - i), y = target(digits[i], contractType, barrier);
+    if (labels[i] === null) continue;
+    const weight = Math.pow(decay, samplesEnd - 1 - i), y = labels[i];
     counts[digits[i - 1]][y] += weight; global[y] += weight;
   }
   const prior = global[1] / Math.max(1e-9, global[0] + global[1]), alpha = 3;
@@ -55,18 +59,18 @@ function fitRecencyModel(digits, samplesEnd, contractType, barrier) {
     return (row[1] + alpha * prior) / (total + alpha);
   } };
 }
-function fitModel(digits, samplesEnd, contractType, barrier, modelFamily) {
-  if (modelFamily === "context2") return fitContext2Model(digits, samplesEnd, contractType, barrier);
-  if (modelFamily === "recency1") return fitRecencyModel(digits, samplesEnd, contractType, barrier);
+function fitModel(digits, labels, samplesEnd, modelFamily) {
+  if (modelFamily === "context2") return fitContext2Model(digits, labels, samplesEnd);
+  if (modelFamily === "recency1") return fitRecencyModel(digits, labels, samplesEnd);
   if (modelFamily === "ensemble") {
-    const markov = fitTransitionModel(digits, samplesEnd, contractType, barrier);
-    const context = fitContext2Model(digits, samplesEnd, contractType, barrier);
-    const recency = fitRecencyModel(digits, samplesEnd, contractType, barrier);
+    const markov = fitTransitionModel(digits, labels, samplesEnd);
+    const context = fitContext2Model(digits, labels, samplesEnd);
+    const recency = fitRecencyModel(digits, labels, samplesEnd);
     return { probability(history, index) {
       return 0.4 * markov.probability(history, index) + 0.3 * context.probability(history, index) + 0.3 * recency.probability(history, index);
     } };
   }
-  return fitTransitionModel(digits, samplesEnd, contractType, barrier);
+  return fitTransitionModel(digits, labels, samplesEnd);
 }
 function fitPlatt(logits, labels, iterations = 80) {
   let a = 1, b = 0;
@@ -104,32 +108,54 @@ function scoreRows(rows) {
 }
 export function evaluateMarket(ticks, contractType, barrier = null, modelFamily = "markov1") {
   if (!Array.isArray(ticks) || ticks.length < 1520) return { approved: false, reason: "insufficient_history", required: 1520, available: ticks?.length || 0, prediction: null, confidence: null };
-  if (!["EVEN_ODD", "OVER_UNDER"].includes(contractType)) return { approved: false, reason: "unsupported_contract", prediction: null, confidence: null };
+  if (!["EVEN_ODD", "OVER_UNDER", "MATCHES_DIFFERS", "RISE_FALL"].includes(contractType)) return { approved: false, reason: "unsupported_contract", prediction: null, confidence: null };
   if (contractType === "OVER_UNDER" && (!Number.isInteger(barrier) || barrier < 0 || barrier > 8)) return { approved: false, reason: "invalid_barrier", prediction: null, confidence: null };
+  if (contractType === "MATCHES_DIFFERS" && (!Number.isInteger(barrier) || barrier < 0 || barrier > 9)) return { approved: false, reason: "invalid_barrier", prediction: null, confidence: null };
   const digits = ticks.map(t => digitFromQuote(t.quote, t.pip_size));
   if (digits.some(d => !Number.isInteger(d) || d < 0 || d > 9)) return { approved: false, reason: "invalid_tick_precision", prediction: null, confidence: null };
+  const labels = Array(digits.length).fill(null);
+  for (let i = 1; i < digits.length; i++) {
+    if (contractType === "RISE_FALL") {
+      const previous = Number(ticks[i - 1].quote), current = Number(ticks[i].quote);
+      labels[i] = current > previous ? 1 : current < previous ? 0 : null;
+    } else labels[i] = target(digits[i], contractType, barrier);
+  }
   const samplesCount = digits.length - DEFAULT_WINDOW;
   const trainEnd = Math.floor(samplesCount * 0.6), calibrationEnd = Math.floor(samplesCount * 0.8);
   const trainEndTick = DEFAULT_WINDOW + trainEnd;
-  const model = fitModel(digits, trainEndTick, contractType, barrier, modelFamily);
+  const model = fitModel(digits, labels, trainEndTick, modelFamily);
   const calibrationRows = [];
-  for (let i = trainEndTick; i < DEFAULT_WINDOW + calibrationEnd; i++) calibrationRows.push({ x: logit(model.probability(digits, i - 1)), y: target(digits[i], contractType, barrier) });
+  for (let i = trainEndTick; i < DEFAULT_WINDOW + calibrationEnd; i++) {
+    if (labels[i] === null) continue;
+    calibrationRows.push({ x: logit(model.probability(digits, i - 1)), y: labels[i] });
+  }
   const calibration = fitPlatt(calibrationRows.map(r => r.x), calibrationRows.map(r => r.y));
   const holdoutRows = [];
   for (let i = DEFAULT_WINDOW + calibrationEnd; i < digits.length; i++) {
+    if (labels[i] === null) continue;
     const p = sigmoid(calibration.a * logit(model.probability(digits, i - 1)) + calibration.b);
-    holdoutRows.push({ p, y: target(digits[i], contractType, barrier) });
+    holdoutRows.push({ p, y: labels[i] });
   }
-  if (calibrationRows.length < MIN_CALIBRATION || holdoutRows.length < MIN_HOLDOUT || trainEnd < MIN_TRAIN) return { approved: false, reason: "insufficient_splits", prediction: null, confidence: null };
+  const trainSamples = labels.slice(1, trainEndTick).filter(y => y !== null).length;
+  if (calibrationRows.length < MIN_CALIBRATION || holdoutRows.length < MIN_HOLDOUT || trainSamples < MIN_TRAIN) return { approved: false, reason: "insufficient_splits", prediction: null, confidence: null };
   const holdout = scoreRows(holdoutRows);
   const p = sigmoid(calibration.a * logit(model.probability(digits, digits.length - 1)) + calibration.b);
   const confidence = Math.max(p, 1 - p);
   const approved = holdout.confident_n >= MIN_CONFIDENT_HOLDOUT && holdout.confident_accuracy >= 0.8 && holdout.ece <= MAX_ECE && holdout.brier_skill >= MIN_BRIER_SKILL && confidence >= MIN_CONFIDENCE;
-  return { approved, reason: approved ? "validated" : "holdout_gate_failed", contract_type: contractType, barrier, model_family: modelFamily, model_version: "hybrid-digit-ensemble-wf-4", candidate_confidence: confidence, prediction: approved ? (contractType === "EVEN_ODD" ? (p >= 0.5 ? "EVEN" : "ODD") : (p >= 0.5 ? "OVER" : "UNDER")) : null, confidence: approved ? confidence : null, holdout, calibration, counts: { train: trainEnd, calibration: calibrationRows.length, holdout: holdoutRows.length }, thresholds: { min_confident_holdout: MIN_CONFIDENT_HOLDOUT, min_confident_accuracy: 0.8, max_ece: MAX_ECE, min_brier_skill: MIN_BRIER_SKILL, min_current_confidence: MIN_CONFIDENCE } };
+  const prediction = contractType === "EVEN_ODD" ? (p >= 0.5 ? "EVEN" : "ODD")
+    : contractType === "OVER_UNDER" ? (p >= 0.5 ? "OVER" : "UNDER")
+    : contractType === "MATCHES_DIFFERS" ? (p >= 0.5 ? "MATCHES" : "DIFFERS")
+    : (p >= 0.5 ? "RISE" : "FALL");
+  return { approved, reason: approved ? "validated" : "holdout_gate_failed", contract_type: contractType, barrier, model_family: modelFamily, model_version: "hybrid-digit-ensemble-wf-5", candidate_confidence: confidence, prediction: approved ? prediction : null, confidence: approved ? confidence : null, holdout, calibration, counts: { train: trainSamples, calibration: calibrationRows.length, holdout: holdoutRows.length }, thresholds: { min_confident_holdout: MIN_CONFIDENT_HOLDOUT, min_confident_accuracy: 0.8, max_ece: MAX_ECE, min_brier_skill: MIN_BRIER_SKILL, min_current_confidence: MIN_CONFIDENCE } };
 }
 export function evaluateAll(ticks) {
   const families = ["markov1", "context2", "recency1", "ensemble"];
-  return families.flatMap(family => [evaluateMarket(ticks, "EVEN_ODD", null, family), ...Array.from({ length: 9 }, (_, barrier) => evaluateMarket(ticks, "OVER_UNDER", barrier, family))]);
+  return families.flatMap(family => [
+    evaluateMarket(ticks, "EVEN_ODD", null, family),
+    ...Array.from({ length: 9 }, (_, barrier) => evaluateMarket(ticks, "OVER_UNDER", barrier, family)),
+    ...Array.from({ length: 10 }, (_, barrier) => evaluateMarket(ticks, "MATCHES_DIFFERS", barrier, family)),
+    evaluateMarket(ticks, "RISE_FALL", null, family),
+  ]);
 }
 
 export function evaluateBest(ticks) {
